@@ -132,3 +132,34 @@ func test_main_scene_leaves_zero_orphan_nodes_when_freed() -> void:
 
 	var orphans_after := int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
 	assert_eq(orphans_after, orphans_before, "Instantiating and freeing main.tscn must leave zero orphan nodes")
+
+
+func test_window_manager_hud_visible_resyncs_after_full_window_mouse_exit() -> void:
+	var packed := load("res://scenes/main.tscn") as PackedScene
+	assert_not_null(packed, "scenes/main.tscn must exist and load")
+	if packed == null:
+		return
+
+	var root := packed.instantiate()
+	add_child_autofree(root)
+
+	var wm := root.get_node_or_null("WindowManager") as WindowManager
+	assert_not_null(wm, "MainController must attach WindowManager child")
+	var top_bar := root.get_node_or_null("UI/FloatingHUD/TopBar") as Control
+	assert_not_null(top_bar, "UI/FloatingHUD/TopBar must exist")
+
+	wm.set_mode(WindowLayoutMath.WindowMode.COMPANION_BAR)
+	root.notification(Node.NOTIFICATION_WM_MOUSE_ENTER)
+	assert_true(wm.hud_visible, "Hovering in COMPANION_BAR must set WindowManager.hud_visible = true")
+	assert_true(top_bar.visible, "Hovering in COMPANION_BAR must show TopBar")
+
+	wm.set_mode(WindowLayoutMath.WindowMode.FULL_WINDOW)
+	assert_true(wm.hud_visible, "FULL_WINDOW must keep WindowManager.hud_visible = true")
+	assert_true(top_bar.visible, "FULL_WINDOW must keep TopBar visible")
+
+	root.notification(Node.NOTIFICATION_WM_MOUSE_EXIT)
+	assert_true(wm.hud_visible, "Mouse exit in FULL_WINDOW keeps hud_visible = true")
+
+	wm.set_mode(WindowLayoutMath.WindowMode.COMPANION_BAR)
+	assert_false(wm.hud_visible, "Returning to COMPANION_BAR after mouse exit in FULL_WINDOW must reset hud_visible = false")
+	assert_false(top_bar.visible, "Returning to COMPANION_BAR after mouse exit in FULL_WINDOW must hide TopBar")

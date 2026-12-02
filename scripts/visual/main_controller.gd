@@ -181,7 +181,10 @@ func _on_window_mode_changed(mode: WindowLayoutMath.WindowMode) -> void:
 	if rain_mat != null:
 		var bay_uv := Vector4(0.08, 0.08, 0.84, 0.64) if mode == WindowLayoutMath.WindowMode.FULL_WINDOW else Vector4(0.18, 0.16, 0.64, 0.64)
 		rain_mat.set_shader_parameter("bay_uv_rect", bay_uv)
-	_set_hud_controls_visible(mode == WindowLayoutMath.WindowMode.FULL_WINDOW or _is_mouse_interacting)
+	var show_hud := mode == WindowLayoutMath.WindowMode.FULL_WINDOW or (_is_mouse_interacting and mode != WindowLayoutMath.WindowMode.EDGE_CAT)
+	_set_hud_controls_visible(show_hud)
+	if _window_manager != null:
+		_window_manager.set_hud_visible(show_hud)
 
 
 func _wire_hud() -> void:
