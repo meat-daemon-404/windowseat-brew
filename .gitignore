@@ -1,0 +1,13 @@
+# Godot 4+ caches and local imports
+.godot/
+*.tmp
+*.bak
+export_presets.cfg
+
+# Local tools & third-party addons
+.tools/
+addons/gut/
+
+# OS / IDE noise
+.DS_Store
+Thumbs.db

@@ -1,0 +1,16 @@
+keys,zh_CN,en,ja
+APP_TITLE,窗台咖啡馆,Windowseat Brew,窓辺のカフェ
+TRAY_EXPAND_FULL,展开大窗,Expand Window,フルウィンドウに展開
+TRAY_DOCK_BAR,贴回任务栏,Dock to Taskbar,タスクバーにドック
+TRAY_EDGE_CAT,贴边小猫,Edge Cat Mode,窓辺の猫モード
+TRAY_TOGGLE_ON_TOP,置顶显示,Always on Top,常に最前面に表示
+TRAY_RESET_POSITION,重置窗口位置,Reset Window Position,ウィンドウ位置をリセット
+TRAY_QUIT,退出窗台咖啡馆,Quit Windowseat Brew,終了
+HUD_MODE_BAR,陪伴条,Bar,バー
+HUD_MODE_FULL,大窗,Window,大画面
+HUD_MODE_EDGE_CAT,小猫,Cat,猫
+HUD_POWER_SAVE,省电模式,Power Save,省電力
+HUD_RAIN_LABEL,雨势,Rain,雨量
+TOAST_LOW_FPS_POWER_SAVE,检测到帧率偏低，建议开启「省电模式」以保持办公流畅。,Low FPS detected. Consider enabling Power Save mode.,フレームレートが低下しています。省電力モードをおすすめします。
+TOAST_SAVE_RECOVERED,主存档异常，已自动从备份恢复窗台布局。,Primary save was corrupted and restored from backup.,セーブデータをバックアップから自動復元しました。
+TOAST_SAVE_RESET,存档文件无法读取，已为您准备全新的默认窗台。,Save data could not be read; initialized a fresh windowseat.,セーブを読み込めなかったため初期状態を作成しました。
