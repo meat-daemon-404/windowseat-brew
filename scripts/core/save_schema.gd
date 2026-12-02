@@ -51,26 +51,56 @@ static func create_default() -> Dictionary:
 	}
 
 
+static func _as_int(v: Variant, fallback: int) -> int:
+	if typeof(v) in [TYPE_INT, TYPE_FLOAT]:
+		var f := float(v)
+		if is_finite(f):
+			return int(v)
+	return fallback
+
+
+static func _as_float(v: Variant, fallback: float) -> float:
+	if typeof(v) in [TYPE_INT, TYPE_FLOAT]:
+		var f := float(v)
+		if is_finite(f):
+			return f
+	return fallback
+
+
+static func _as_string(v: Variant, fallback: String) -> String:
+	if v is String:
+		return v
+	if v is StringName:
+		return String(v)
+	return fallback
+
+
+static func _as_bool(v: Variant, fallback: bool) -> bool:
+	if v is bool:
+		return v
+	return fallback
+
+
 static func sanitize(raw: Dictionary, registry: ContentRegistry = null) -> Dictionary:
 	var result := create_default()
 	if raw.is_empty():
 		return result
 
 	result["version"] = CURRENT_VERSION
-	result["warmth"] = maxi(0, int(raw.get("warmth", 0)))
-	result["active_preset"] = clampi(int(raw.get("active_preset", 0)), 0, PRESET_COUNT - 1)
+	result["warmth"] = maxi(0, _as_int(raw.get("warmth", 0), 0))
+	result["active_preset"] = clampi(_as_int(raw.get("active_preset", 0), 0), 0, PRESET_COUNT - 1)
 
 	# City
-	var raw_city := str(raw.get("city_id", "old_town"))
-	if registry == null or registry.has_city(raw_city):
+	var raw_city := _as_string(raw.get("city_id", "old_town"), "old_town")
+	if not raw_city.is_empty() and (registry == null or registry.has_city(raw_city)):
 		result["city_id"] = raw_city
 
 	# Weather & Time mode
-	var raw_weather := str(raw.get("weather_id", "rain"))
+	var raw_weather := _as_string(raw.get("weather_id", "rain"), "rain")
 	if VALID_WEATHERS.has(raw_weather):
 		result["weather_id"] = raw_weather
 
-	var raw_time := str(raw.get("time_mode", "realtime"))
+	var raw_time := _as_string(raw.get("time_mode", "realtime"), "realtime")
 	if VALID_TIME_MODES.has(raw_time):
 		result["time_mode"] = raw_time
 
@@ -79,8 +109,8 @@ static func sanitize(raw: Dictionary, registry: ContentRegistry = null) -> Dicti
 		var clean_unlocked: Array[String] = []
 		var seen: Dictionary = {}
 		for entry in raw["unlocked_ids"]:
-			var id_str := str(entry)
-			if seen.has(id_str):
+			var id_str := _as_string(entry, "")
+			if id_str.is_empty() or seen.has(id_str):
 				continue
 			if registry != null and not registry.has_any_unlockable(id_str):
 				continue
@@ -95,14 +125,14 @@ static func sanitize(raw: Dictionary, registry: ContentRegistry = null) -> Dicti
 		for entry in raw["cats"]:
 			if not (entry is Dictionary):
 				continue
-			var coat_id := str(entry.get("coat_id", ""))
+			var coat_id := _as_string(entry.get("coat_id", ""), "")
 			if coat_id.is_empty():
 				continue
 			if registry != null and not registry.has_cat_coat(coat_id):
 				continue
 			clean_cats.append({
 				"coat_id": coat_id,
-				"accessory": str(entry.get("accessory", "")),
+				"accessory": _as_string(entry.get("accessory", ""), ""),
 			})
 			if clean_cats.size() >= 3:
 				break
@@ -121,21 +151,25 @@ static func sanitize(raw: Dictionary, registry: ContentRegistry = null) -> Dicti
 				for item in src_preset["items"]:
 					if not (item is Dictionary):
 						continue
-					var fid := str(item.get("id", ""))
+					var fid := _as_string(item.get("id", ""), "")
 					if fid.is_empty():
 						continue
 					if registry != null and not registry.has_furniture(fid):
 						continue
+					var zone := _as_string(item.get("zone", "windowsill"), "windowsill")
+					if zone.is_empty():
+						zone = "windowsill"
 					clean_items.append({
 						"id": fid,
-						"zone": str(item.get("zone", "windowsill")),
-						"x": int(item.get("x", 0)),
-						"y": int(item.get("y", 0)),
-						"flip_h": bool(item.get("flip_h", false)),
-						"z_offset": int(item.get("z_offset", 0)),
+						"zone": zone,
+						"x": _as_int(item.get("x", 0), 0),
+						"y": _as_int(item.get("y", 0), 0),
+						"flip_h": _as_bool(item.get("flip_h", false), false),
+						"z_offset": _as_int(item.get("z_offset", 0), 0),
 					})
+			var default_preset_name := "Preset %d" % (i + 1)
 			result["presets"][i] = {
-				"name": str(src_preset.get("name", "Preset %d" % (i + 1))),
+				"name": _as_string(src_preset.get("name", default_preset_name), default_preset_name),
 				"items": clean_items,
 			}
 
@@ -143,34 +177,35 @@ static func sanitize(raw: Dictionary, registry: ContentRegistry = null) -> Dicti
 	if raw.get("mixer_volumes") is Dictionary:
 		var mv: Dictionary = raw["mixer_volumes"]
 		for track in ["lofi", "rain", "fireplace", "steam", "purr"]:
-			result["mixer_volumes"][track] = clampf(float(mv.get(track, result["mixer_volumes"][track])), 0.0, 1.0)
-		result["mixer_volumes"]["muted"] = bool(mv.get("muted", false))
+			var default_vol: float = result["mixer_volumes"][track]
+			result["mixer_volumes"][track] = clampf(_as_float(mv.get(track, default_vol), default_vol), 0.0, 1.0)
+		result["mixer_volumes"]["muted"] = _as_bool(mv.get("muted", false), false)
 
 	# Window prefs
 	if raw.get("window_prefs") is Dictionary:
 		var wp: Dictionary = raw["window_prefs"]
-		var mode := str(wp.get("mode", "companion_bar"))
+		var mode := _as_string(wp.get("mode", "companion_bar"), "companion_bar")
 		if VALID_WINDOW_MODES.has(mode):
 			result["window_prefs"]["mode"] = mode
-		result["window_prefs"]["width_ratio"] = clampf(float(wp.get("width_ratio", 0.78)), 0.60, 1.00)
-		result["window_prefs"]["height_ratio"] = clampf(float(wp.get("height_ratio", 0.20)), 0.16, 0.22)
-		result["window_prefs"]["always_on_top"] = bool(wp.get("always_on_top", true))
-		result["window_prefs"]["power_save"] = bool(wp.get("power_save", false))
-		var fps_mode := str(wp.get("fps_cap_mode", "auto"))
+		result["window_prefs"]["width_ratio"] = clampf(_as_float(wp.get("width_ratio", 0.78), 0.78), 0.60, 1.00)
+		result["window_prefs"]["height_ratio"] = clampf(_as_float(wp.get("height_ratio", 0.20), 0.20), 0.16, 0.22)
+		result["window_prefs"]["always_on_top"] = _as_bool(wp.get("always_on_top", true), true)
+		result["window_prefs"]["power_save"] = _as_bool(wp.get("power_save", false), false)
+		var fps_mode := _as_string(wp.get("fps_cap_mode", "auto"), "auto")
 		if VALID_FPS_MODES.has(fps_mode):
 			result["window_prefs"]["fps_cap_mode"] = fps_mode
-		var loc := str(wp.get("locale", "zh_CN"))
+		var loc := _as_string(wp.get("locale", "zh_CN"), "zh_CN")
 		if VALID_LOCALES.has(loc):
 			result["window_prefs"]["locale"] = loc
-		result["window_prefs"]["cat_window_hop"] = bool(wp.get("cat_window_hop", true))
-		result["window_prefs"]["cat_glass_knock"] = bool(wp.get("cat_glass_knock", true))
+		result["window_prefs"]["cat_window_hop"] = _as_bool(wp.get("cat_window_hop", true), true)
+		result["window_prefs"]["cat_glass_knock"] = _as_bool(wp.get("cat_glass_knock", true), true)
 
 	# Pending Steam achievements
 	if raw.get("achievements_pending") is Array:
 		var pending: Array[String] = []
 		var seen_ach: Dictionary = {}
 		for a in raw["achievements_pending"]:
-			var aid := str(a)
+			var aid := _as_string(a, "")
 			if not aid.is_empty() and not seen_ach.has(aid):
 				seen_ach[aid] = true
 				pending.append(aid)

@@ -61,6 +61,7 @@ func save_atomic(payload: Dictionary = {}) -> bool:
 	var abs_save := ProjectSettings.globalize_path(save_path)
 	var abs_tmp := abs_save + ".tmp"
 	var abs_bak := abs_save + ".bak"
+	var abs_bak_tmp := abs_bak + ".tmp"
 	DirAccess.make_dir_recursive_absolute(abs_save.get_base_dir())
 
 	# 1. Write to .tmp
@@ -76,15 +77,30 @@ func save_atomic(payload: Dictionary = {}) -> bool:
 		DirAccess.remove_absolute(abs_tmp)
 		return false
 
-	# 3. Backup existing save.json -> save.json.bak
+	# 3. Backup existing valid save.json -> save.json.bak safely via save.json.bak.tmp
 	if FileAccess.file_exists(abs_save):
-		if FileAccess.file_exists(abs_bak):
-			DirAccess.remove_absolute(abs_bak)
-		var bak_err := DirAccess.copy_absolute(abs_save, abs_bak)
-		if bak_err != OK:
+		if not _try_read_json(abs_save).is_empty():
+			if FileAccess.file_exists(abs_bak_tmp):
+				DirAccess.remove_absolute(abs_bak_tmp)
+			var bak_copy_err := DirAccess.copy_absolute(abs_save, abs_bak_tmp)
+			if bak_copy_err != OK or _try_read_json(abs_bak_tmp).is_empty():
+				if FileAccess.file_exists(abs_bak_tmp):
+					DirAccess.remove_absolute(abs_bak_tmp)
+				DirAccess.remove_absolute(abs_tmp)
+				return false
+			if FileAccess.file_exists(abs_bak):
+				if DirAccess.remove_absolute(abs_bak) != OK:
+					DirAccess.remove_absolute(abs_bak_tmp)
+					DirAccess.remove_absolute(abs_tmp)
+					return false
+			if DirAccess.rename_absolute(abs_bak_tmp, abs_bak) != OK:
+				if FileAccess.file_exists(abs_bak_tmp):
+					DirAccess.remove_absolute(abs_bak_tmp)
+				DirAccess.remove_absolute(abs_tmp)
+				return false
+		if DirAccess.remove_absolute(abs_save) != OK:
 			DirAccess.remove_absolute(abs_tmp)
 			return false
-		DirAccess.remove_absolute(abs_save)
 
 	# 4. Atomic rename .tmp -> save.json
 	var rename_err := DirAccess.rename_absolute(abs_tmp, abs_save)

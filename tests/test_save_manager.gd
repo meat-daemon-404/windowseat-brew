@@ -112,3 +112,128 @@ func test_unknown_ids_are_ignored_without_wiping_valid_data() -> void:
 	assert_eq(clean["cats"][0]["coat_id"], "orange_tabby")
 	assert_eq(clean["presets"][0]["items"].size(), 1)
 	assert_eq(clean["presets"][0]["items"][0]["id"], "pendant_lamp_warm")
+
+
+func test_save_after_corrupted_primary_preserves_valid_backup() -> void:
+	var path := _tmp_dir.path_join("save.json")
+	var mgr: SaveManager = add_child_autofree(SaveManager.new())
+	mgr.configure(path, _registry)
+
+	var v1 := SaveSchema.create_default()
+	v1["warmth"] = 410
+	assert_true(mgr.save_atomic(v1))
+	var v2 := v1.duplicate(true)
+	v2["warmth"] = 999
+	assert_true(mgr.save_atomic(v2))
+
+	# Corrupt primary save while .bak still holds warmth = 410
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string("{ \"version\": 1, \"warmth\": ")
+	f.close()
+
+	var recovered := mgr.load_save()
+	assert_eq(recovered["warmth"], 410)
+
+	# Next save while primary is corrupted must NOT overwrite .bak with corrupted primary
+	recovered["warmth"] = 425
+	assert_true(mgr.save_atomic(recovered))
+	assert_false(FileAccess.file_exists(path + ".tmp"))
+	assert_false(FileAccess.file_exists(path + ".bak.tmp"))
+
+	var primary_text := FileAccess.get_file_as_string(path)
+	var primary_parsed: Variant = JSON.parse_string(primary_text)
+	assert_true(primary_parsed is Dictionary)
+	assert_eq(int(primary_parsed["warmth"]), 425)
+
+	var bak_text := FileAccess.get_file_as_string(path + ".bak")
+	var bak_parsed: Variant = JSON.parse_string(bak_text)
+	assert_true(bak_parsed is Dictionary, ".bak must remain valid JSON after saving over corrupted primary")
+	assert_eq(int(bak_parsed["warmth"]), 410, ".bak must preserve prior valid state (410)")
+
+
+func test_sanitize_handles_explicit_null_and_wrong_typed_json_values() -> void:
+	var json_str := """
+	{
+		"version": null,
+		"warmth": null,
+		"active_preset": {},
+		"city_id": null,
+		"weather_id": [],
+		"time_mode": 123,
+		"unlocked_ids": [null, {}, 42, "old_town"],
+		"cats": [
+			{"coat_id": null, "accessory": null},
+			{"coat_id": "orange_tabby", "accessory": []}
+		],
+		"presets": [
+			{
+				"name": null,
+				"items": [
+					{"id": null, "zone": null, "x": null, "y": {}, "flip_h": "yes", "z_offset": []},
+					{"id": "pendant_lamp_warm", "zone": null, "x": null, "y": {}, "flip_h": "yes", "z_offset": []}
+				]
+			}
+		],
+		"mixer_volumes": {
+			"lofi": null,
+			"rain": "loud",
+			"fireplace": [],
+			"steam": {},
+			"purr": 0.8,
+			"muted": {}
+		},
+		"window_prefs": {
+			"mode": null,
+			"width_ratio": {},
+			"height_ratio": null,
+			"always_on_top": "no",
+			"power_save": 1,
+			"fps_cap_mode": [],
+			"locale": null,
+			"cat_window_hop": null,
+			"cat_glass_knock": []
+		},
+		"achievements_pending": [null, {}, [], 99, "first_cup"]
+	}
+	"""
+	var parsed: Variant = JSON.parse_string(json_str)
+	assert_true(parsed is Dictionary)
+
+	var clean_reg := SaveSchema.sanitize(parsed, _registry)
+	assert_eq(clean_reg["warmth"], 0)
+	assert_eq(clean_reg["active_preset"], 0)
+	assert_eq(clean_reg["city_id"], "old_town")
+	assert_eq(clean_reg["weather_id"], "rain")
+	assert_eq(clean_reg["time_mode"], "realtime")
+	assert_eq(clean_reg["unlocked_ids"], ["old_town"])
+	assert_eq(clean_reg["cats"].size(), 1)
+	assert_eq(clean_reg["cats"][0]["coat_id"], "orange_tabby")
+	assert_eq(clean_reg["cats"][0]["accessory"], "")
+	assert_eq(clean_reg["presets"][0]["name"], "Preset 1")
+	assert_eq(clean_reg["presets"][0]["items"].size(), 1)
+	assert_eq(clean_reg["presets"][0]["items"][0]["zone"], "windowsill")
+	assert_eq(clean_reg["presets"][0]["items"][0]["x"], 0)
+	assert_eq(clean_reg["presets"][0]["items"][0]["y"], 0)
+	assert_false(clean_reg["presets"][0]["items"][0]["flip_h"])
+	assert_eq(clean_reg["presets"][0]["items"][0]["z_offset"], 0)
+	assert_almost_eq(clean_reg["mixer_volumes"]["lofi"], 0.65, 0.001)
+	assert_almost_eq(clean_reg["mixer_volumes"]["rain"], 0.70, 0.001)
+	assert_almost_eq(clean_reg["mixer_volumes"]["purr"], 0.80, 0.001)
+	assert_false(clean_reg["mixer_volumes"]["muted"])
+	assert_eq(clean_reg["window_prefs"]["mode"], "companion_bar")
+	assert_almost_eq(clean_reg["window_prefs"]["width_ratio"], 0.78, 0.001)
+	assert_almost_eq(clean_reg["window_prefs"]["height_ratio"], 0.20, 0.001)
+	assert_true(clean_reg["window_prefs"]["always_on_top"])
+	assert_false(clean_reg["window_prefs"]["power_save"])
+	assert_eq(clean_reg["window_prefs"]["fps_cap_mode"], "auto")
+	assert_eq(clean_reg["window_prefs"]["locale"], "zh_CN")
+	assert_true(clean_reg["window_prefs"]["cat_window_hop"])
+	assert_true(clean_reg["window_prefs"]["cat_glass_knock"])
+	assert_eq(clean_reg["achievements_pending"], ["first_cup"])
+
+	# Also verify without registry so null/non-string entries never turn into "<null>"
+	var clean_noreg := SaveSchema.sanitize(parsed, null)
+	assert_eq(clean_noreg["city_id"], "old_town")
+	assert_eq(clean_noreg["unlocked_ids"], ["old_town"])
+	assert_eq(clean_noreg["achievements_pending"], ["first_cup"])
+
