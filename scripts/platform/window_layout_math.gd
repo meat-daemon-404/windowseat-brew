@@ -100,6 +100,9 @@ static func recover_if_out_of_bounds(
 
 	var w := mini(current_rect.size.x, primary_usable.size.x)
 	var h := mini(current_rect.size.y, primary_usable.size.y)
-	var safe_x := primary_usable.position.x + SAFE_RECOVERY_MARGIN_X
+	var safe_x := maxi(
+		primary_usable.position.x,
+		mini(primary_usable.position.x + SAFE_RECOVERY_MARGIN_X, primary_usable.end.x - w)
+	)
 	var safe_y := primary_usable.end.y - h
 	return Rect2i(safe_x, safe_y, w, h)

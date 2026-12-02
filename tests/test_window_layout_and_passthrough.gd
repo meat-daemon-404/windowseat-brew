@@ -66,6 +66,26 @@ func test_out_of_bounds_window_snaps_back_to_primary_bottom_left() -> void:
 	assert_eq(recovered.end.y, primary.end.y)
 
 
+func test_out_of_bounds_full_width_recovery_stays_inside_primary_bounds() -> void:
+	var primary := Rect2i(80, 40, 1840, 1040)
+	var screens: Array[Rect2i] = [primary]
+
+	# Full-width (width_ratio = 1.0) or wider-monitor window orphaned off-screen
+	var full_width_orphaned := Rect2i(2500, 300, 1840, 200)
+	var recovered_exact := WindowLayoutMath.recover_if_out_of_bounds(full_width_orphaned, screens, primary)
+	assert_gte(recovered_exact.position.x, primary.position.x)
+	assert_lte(recovered_exact.end.x, primary.end.x)
+	assert_eq(recovered_exact.size.x, primary.size.x)
+	assert_eq(recovered_exact.end.y, primary.end.y)
+
+	var wider_orphaned := Rect2i(2500, 300, 2560, 220)
+	var recovered_wider := WindowLayoutMath.recover_if_out_of_bounds(wider_orphaned, screens, primary)
+	assert_gte(recovered_wider.position.x, primary.position.x)
+	assert_lte(recovered_wider.end.x, primary.end.x)
+	assert_eq(recovered_wider.size.x, primary.size.x)
+	assert_eq(recovered_wider.end.y, primary.end.y)
+
+
 func test_passthrough_polygons_valid_for_all_three_modes() -> void:
 	var bar_poly := PassthroughGeometry.build_polygon(WindowLayoutMath.WindowMode.COMPANION_BAR, Vector2i(1500, 210), false)
 	assert_true(PassthroughGeometry.is_valid_polygon(bar_poly, Vector2i(1500, 210), false))
