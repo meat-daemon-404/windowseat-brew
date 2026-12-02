@@ -23,8 +23,11 @@ vec3 rain_layer(vec2 uv, float t) {
 	float n = hash21(id);
 	float local_t = t + n * 6.28318;
 	float w = uv.y * 10.0;
+	float sw = sin(w);
+	float sw2 = sw * sw;
+	float sw6 = sw2 * sw2 * sw2;
 	float x = (n - 0.5) * 0.7;
-	x += (0.35 - abs(x)) * sin(3.0 * w) * pow(sin(w), 6.0) * 0.4;
+	x += (0.35 - abs(x)) * sin(3.0 * w) * sw6 * 0.4;
 
 	float y = -sin(local_t + sin(local_t + sin(local_t) * 0.5)) * 0.42;
 	y -= (gv.x - x) * (gv.x - x);

@@ -42,6 +42,7 @@ func test_rain_glass_shader_loads_and_exposes_power_save_uniforms() -> void:
 	assert_true(shader.code.contains("hint_screen_texture"))
 	assert_true(shader.code.contains("bay_uv_rect"))
 	assert_true(shader.code.contains("if (power_save)"))
+	assert_false(shader.code.contains("pow(sin("), "Avoid GLSL ES 3.00 undefined pow(negative, y)")
 
 
 func test_warm_lamp_glow_shader_loads_and_exposes_power_save_uniforms() -> void:
