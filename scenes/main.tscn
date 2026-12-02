@@ -1,0 +1,138 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Script" path="res://scripts/visual/main_controller.gd" id="1_main"]
+[ext_resource type="Script" path="res://scripts/visual/prototype_art.gd" id="2_art"]
+[ext_resource type="Shader" path="res://assets/shaders/rain_glass.gdshader" id="3_rain"]
+[ext_resource type="Shader" path="res://assets/shaders/warm_lamp_glow.gdshader" id="4_glow"]
+[ext_resource type="PackedScene" path="res://scenes/ui/floating_hud.tscn" id="5_hud"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_rain"]
+shader = ExtResource("3_rain")
+shader_parameter/rain_intensity = 0.75
+shader_parameter/refraction_strength = 0.018
+shader_parameter/drop_speed = 0.85
+shader_parameter/bay_uv_rect = Vector4(0.18, 0.16, 0.64, 0.64)
+shader_parameter/power_save = false
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_glow"]
+shader = ExtResource("4_glow")
+shader_parameter/glow_color = Color(1, 0.72, 0.36, 1)
+shader_parameter/glow_intensity = 0.95
+shader_parameter/sway_speed = 1.4
+shader_parameter/sway_amplitude = 0.025
+shader_parameter/pulse_amplitude = 0.08
+shader_parameter/power_save = false
+
+[node name="Main" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_main")
+
+[node name="CityBackdrop" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="BackdropArt" type="Control" parent="CityBackdrop"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("2_art")
+layer_role = "backdrop"
+
+[node name="GlassFX" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="RainGlassRect" type="ColorRect" parent="GlassFX"]
+material = SubResource("ShaderMaterial_rain")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(1, 1, 1, 1)
+
+[node name="Interior" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="InteriorArt" type="Control" parent="Interior"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("2_art")
+layer_role = "interior"
+
+[node name="CatsAndProps" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="PropsArt" type="Control" parent="CatsAndProps"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("2_art")
+layer_role = "cats_and_props"
+
+[node name="WarmLight" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="LampGlowRect" type="ColorRect" parent="WarmLight"]
+material = SubResource("ShaderMaterial_glow")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(1, 1, 1, 1)
+
+[node name="UI" type="CanvasLayer" parent="."]
+layer = 10
+
+[node name="FloatingHUD" parent="UI" instance=ExtResource("5_hud")]
