@@ -6,10 +6,19 @@ uniform float glow_intensity : hint_range(0.0, 2.0) = 0.95;
 uniform float sway_speed : hint_range(0.0, 5.0) = 1.4;
 uniform float sway_amplitude : hint_range(0.0, 0.1) = 0.025;
 uniform float pulse_amplitude : hint_range(0.0, 0.3) = 0.08;
+uniform vec4 bay_uv_rect = vec4(0.18, 0.16, 0.64, 0.64);
+uniform vec4 sill_uv_rect = vec4(0.02, 0.78, 0.96, 0.22);
 uniform bool power_save = false;
 
 void fragment() {
-	if (power_save) {
+	bool inside_bay = UV.x >= bay_uv_rect.x && UV.x <= bay_uv_rect.x + bay_uv_rect.z
+		&& UV.y >= bay_uv_rect.y && UV.y <= bay_uv_rect.y + bay_uv_rect.w;
+	bool inside_sill = UV.x >= sill_uv_rect.x && UV.x <= sill_uv_rect.x + sill_uv_rect.z
+		&& UV.y >= sill_uv_rect.y && UV.y <= sill_uv_rect.y + sill_uv_rect.w;
+
+	if (!inside_bay && !inside_sill) {
+		COLOR = vec4(0.0);
+	} else if (power_save) {
 		// Low-power fallback (Spec §3.4): static radial additive glow, zero trig animation
 		vec2 d = UV - vec2(0.5, 0.35);
 		float falloff = pow(clamp(1.0 - length(d) * 1.65, 0.0, 1.0), 2.2);

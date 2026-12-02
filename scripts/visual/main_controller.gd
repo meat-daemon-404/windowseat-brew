@@ -18,6 +18,7 @@ var _fps_governor: FrameRateGovernor = null
 
 var _is_mouse_interacting: bool = false
 var _debug_visible: bool = false
+var save_file_path: String = "user://save.json"
 
 
 func _ready() -> void:
@@ -28,31 +29,43 @@ func _ready() -> void:
 
 	_save_manager = SaveManager.new()
 	_save_manager.name = "SaveManager"
-	_save_manager.configure("user://save.json", _registry)
+	_save_manager.configure(save_file_path, _registry)
 	add_child(_save_manager)
+
+	var startup_toast := [""]
+	var on_startup_recovered := func() -> void: startup_toast[0] = "TOAST_SAVE_RECOVERED"
+	var on_startup_reset := func() -> void: startup_toast[0] = "TOAST_SAVE_RESET"
+	_save_manager.save_recovered_from_backup.connect(on_startup_recovered)
+	_save_manager.save_reset_to_default.connect(on_startup_reset)
+
+	var state := _save_manager.load_save()
+	_save_manager.save_recovered_from_backup.disconnect(on_startup_recovered)
+	_save_manager.save_reset_to_default.disconnect(on_startup_reset)
 	_save_manager.save_recovered_from_backup.connect(func() -> void: _show_toast(tr("TOAST_SAVE_RECOVERED")))
 	_save_manager.save_reset_to_default.connect(func() -> void: _show_toast(tr("TOAST_SAVE_RESET")))
 
-	var state := _save_manager.load_save()
 	var wp: Dictionary = state["window_prefs"]
 	TranslationServer.set_locale(str(wp.get("locale", "zh_CN")))
-
-	_window_manager = WindowManager.new()
-	_window_manager.name = "WindowManager"
-	add_child(_window_manager)
-	_window_manager.mode_changed.connect(_on_window_mode_changed)
-	_window_manager.apply_preferences(wp)
-
-	_tray_bridge = TrayBridge.new()
-	_tray_bridge.name = "TrayBridge"
-	add_child(_tray_bridge)
-	_tray_bridge.bind(_window_manager, _flush_and_quit)
+	if not startup_toast[0].is_empty():
+		_show_toast(tr(startup_toast[0]))
 
 	_fps_governor.set_fps_cap_mode(str(wp.get("fps_cap_mode", "auto")))
 	_fps_governor.power_save_changed.connect(_apply_power_save_to_shaders)
 	_fps_governor.target_fps_changed.connect(_apply_engine_fps)
 	_fps_governor.low_fps_power_save_recommended.connect(func() -> void: _show_toast(tr("TOAST_LOW_FPS_POWER_SAVE")))
 	set_power_save_enabled(bool(wp.get("power_save", false)))
+
+	_window_manager = WindowManager.new()
+	_window_manager.name = "WindowManager"
+	add_child(_window_manager)
+	_window_manager.mode_changed.connect(_on_window_mode_changed)
+	_window_manager.always_on_top_changed.connect(_on_always_on_top_changed)
+	_window_manager.apply_preferences(wp)
+
+	_tray_bridge = TrayBridge.new()
+	_tray_bridge.name = "TrayBridge"
+	add_child(_tray_bridge)
+	_tray_bridge.bind(_window_manager, _flush_and_quit)
 
 	_wire_hud()
 	_apply_engine_fps(_fps_governor.current_target_fps)
@@ -101,14 +114,17 @@ func _notification(what: int) -> void:
 		_flush_and_quit()
 	elif what == NOTIFICATION_WM_MOUSE_ENTER:
 		_is_mouse_interacting = true
-		if _window_manager != null:
-			_window_manager.set_hud_visible(true)
-		_set_hud_controls_visible(true)
+		_sync_hud_visibility()
 	elif what == NOTIFICATION_WM_MOUSE_EXIT:
 		_is_mouse_interacting = false
-		if _window_manager != null and _window_manager.current_mode != WindowLayoutMath.WindowMode.FULL_WINDOW:
-			_window_manager.set_hud_visible(false)
-			_set_hud_controls_visible(false)
+		_sync_hud_visibility()
+
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		if _window_manager != null and _window_manager.current_mode == WindowLayoutMath.WindowMode.EDGE_CAT:
+			_window_manager.set_mode(WindowLayoutMath.WindowMode.COMPANION_BAR)
+			accept_event()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -145,6 +161,7 @@ func set_power_save_enabled(enabled: bool) -> void:
 	_apply_power_save_to_shaders(enabled)
 	if _save_manager != null:
 		_save_manager.data["window_prefs"]["power_save"] = enabled
+	_sync_window_prefs_to_save()
 	var ps_btn := _hud_root.get_node_or_null("TopBar/BtnPowerSave") as CheckButton
 	if ps_btn != null and ps_btn.button_pressed != enabled:
 		ps_btn.set_pressed_no_signal(enabled)
@@ -177,14 +194,31 @@ func _on_window_mode_changed(mode: WindowLayoutMath.WindowMode) -> void:
 	var is_edge_cat := mode == WindowLayoutMath.WindowMode.EDGE_CAT
 	_rain_rect.visible = not is_edge_cat
 	_lamp_glow_rect.visible = not is_edge_cat
+	var is_full := mode == WindowLayoutMath.WindowMode.FULL_WINDOW
+	var bay_uv := Vector4(0.08, 0.08, 0.84, 0.64) if is_full else Vector4(0.18, 0.16, 0.64, 0.64)
+	var sill_uv := Vector4(0.02, 0.70, 0.96, 0.30) if is_full else Vector4(0.02, 0.78, 0.96, 0.22)
 	var rain_mat := _rain_rect.material as ShaderMaterial
 	if rain_mat != null:
-		var bay_uv := Vector4(0.08, 0.08, 0.84, 0.64) if mode == WindowLayoutMath.WindowMode.FULL_WINDOW else Vector4(0.18, 0.16, 0.64, 0.64)
 		rain_mat.set_shader_parameter("bay_uv_rect", bay_uv)
-	var show_hud := mode == WindowLayoutMath.WindowMode.FULL_WINDOW or (_is_mouse_interacting and mode != WindowLayoutMath.WindowMode.EDGE_CAT)
-	_set_hud_controls_visible(show_hud)
+	var glow_mat := _lamp_glow_rect.material as ShaderMaterial
+	if glow_mat != null:
+		glow_mat.set_shader_parameter("bay_uv_rect", bay_uv)
+		glow_mat.set_shader_parameter("sill_uv_rect", sill_uv)
+	_sync_hud_visibility()
+	_sync_window_prefs_to_save()
+
+
+func _on_always_on_top_changed(_enabled: bool) -> void:
+	_sync_window_prefs_to_save()
+
+
+func _sync_hud_visibility() -> void:
+	var show_hud := false
 	if _window_manager != null:
+		var mode := _window_manager.current_mode
+		show_hud = mode == WindowLayoutMath.WindowMode.FULL_WINDOW or (_is_mouse_interacting and mode != WindowLayoutMath.WindowMode.EDGE_CAT)
 		_window_manager.set_hud_visible(show_hud)
+	_set_hud_controls_visible(show_hud)
 
 
 func _wire_hud() -> void:
@@ -230,13 +264,20 @@ func _show_toast(message: String) -> void:
 	)
 
 
-func _flush_and_quit() -> void:
-	if _save_manager != null and _window_manager != null:
-		var wp: Dictionary = _save_manager.data["window_prefs"]
-		var exported := _window_manager.export_preferences()
-		for k in exported.keys():
-			wp[k] = exported[k]
+func _sync_window_prefs_to_save() -> void:
+	if _save_manager == null or _window_manager == null:
+		return
+	var wp: Dictionary = _save_manager.data["window_prefs"]
+	var exported := _window_manager.export_preferences()
+	for k in exported.keys():
+		wp[k] = exported[k]
+	if _fps_governor != null:
 		wp["power_save"] = _fps_governor.power_save
 		wp["fps_cap_mode"] = _fps_governor.fps_cap_mode
+
+
+func _flush_and_quit() -> void:
+	if _save_manager != null and _window_manager != null:
+		_sync_window_prefs_to_save()
 		_save_manager.save_atomic(_save_manager.data)
 	get_tree().quit()

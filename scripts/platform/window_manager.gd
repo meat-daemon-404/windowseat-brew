@@ -15,6 +15,8 @@ var headless_safe_mode: bool = false
 var passthrough_recalc_count: int = 0
 var last_passthrough_polygon: PackedVector2Array = PackedVector2Array()
 var last_applied_rect: Rect2i = Rect2i(0, 0, 1280, 720)
+var last_content_scale_mode: int = Window.CONTENT_SCALE_MODE_DISABLED
+var last_content_scale_factor: float = 1.0
 
 var _initialized: bool = false
 var _last_screen_signature: String = ""
@@ -82,6 +84,7 @@ func reset_to_safe_position() -> void:
 	var screen_idx := 0 if headless_safe_mode else DisplayServer.get_primary_screen()
 	var usable := Rect2i(0, 0, 1920, 1032) if headless_safe_mode else DisplayServer.screen_get_usable_rect(screen_idx)
 	var dpi := 96 if headless_safe_mode else DisplayServer.screen_get_dpi(screen_idx)
+	_apply_content_scale(dpi)
 	var target := WindowLayoutMath.compute_target_rect(current_mode, usable, dpi, width_ratio, height_ratio)
 	target.position.x = maxi(
 		usable.position.x,
@@ -108,9 +111,34 @@ func _apply_window_flags() -> void:
 	DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS, not is_full)
 	DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_TRANSPARENT, not is_full)
 	DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_ALWAYS_ON_TOP, always_on_top)
-	var root_win := get_tree().root
+	var tree := get_tree()
+	var root_win := tree.root if tree != null else null
 	if root_win != null:
 		root_win.transparent_bg = not is_full
+
+
+func _apply_content_scale(dpi: int) -> void:
+	var is_full := current_mode == WindowLayoutMath.WindowMode.FULL_WINDOW
+	var scale_mode := Window.CONTENT_SCALE_MODE_CANVAS_ITEMS if is_full else Window.CONTENT_SCALE_MODE_DISABLED
+	var scale_factor := 1.0 if is_full else WindowLayoutMath.compute_dpi_scale(dpi)
+	last_content_scale_mode = scale_mode
+	last_content_scale_factor = scale_factor
+
+	if headless_safe_mode:
+		return
+	var tree := get_tree()
+	var root_win := tree.root if tree != null else null
+	if root_win == null:
+		return
+
+	if is_full:
+		root_win.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+		root_win.content_scale_aspect = Window.CONTENT_SCALE_ASPECT_EXPAND
+		root_win.content_scale_size = Vector2i(WindowLayoutMath.FULL_BASE_WIDTH, WindowLayoutMath.FULL_BASE_HEIGHT)
+		root_win.content_scale_factor = 1.0
+	else:
+		root_win.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
+		root_win.content_scale_factor = scale_factor
 
 
 func _apply_geometry_and_passthrough() -> void:
@@ -124,6 +152,7 @@ func _apply_geometry_and_passthrough() -> void:
 		usable = DisplayServer.screen_get_usable_rect(screen_idx)
 		dpi = DisplayServer.screen_get_dpi(screen_idx)
 
+	_apply_content_scale(dpi)
 	var target := WindowLayoutMath.compute_target_rect(current_mode, usable, dpi, width_ratio, height_ratio)
 	_commit_window_rect(target)
 	_refresh_passthrough_only()
@@ -172,6 +201,11 @@ func _check_screen_topology() -> void:
 	if sig == _last_screen_signature:
 		return
 	_last_screen_signature = sig
+
+	var screen_idx := DisplayServer.window_get_current_screen()
+	if screen_idx < 0 or screen_idx >= count:
+		screen_idx = DisplayServer.get_primary_screen()
+	_apply_content_scale(DisplayServer.screen_get_dpi(screen_idx))
 
 	var primary_usable := DisplayServer.screen_get_usable_rect(DisplayServer.get_primary_screen())
 	var current_rect := Rect2i(DisplayServer.window_get_position(), DisplayServer.window_get_size())

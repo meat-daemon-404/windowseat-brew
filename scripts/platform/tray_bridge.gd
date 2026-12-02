@@ -74,6 +74,8 @@ func _build_status_indicator() -> void:
 		return
 	if not DisplayServer.has_feature(DisplayServer.FEATURE_STATUS_INDICATOR):
 		return
+	if not is_inside_tree():
+		return
 
 	_popup = PopupMenu.new()
 	_popup.name = "TrayPopupMenu"
@@ -84,8 +86,8 @@ func _build_status_indicator() -> void:
 	_indicator = StatusIndicator.new()
 	_indicator.tooltip = tr("APP_TITLE")
 	_indicator.icon = _make_tray_icon_texture()
-	_indicator.menu = _popup.get_path()
 	add_child(_indicator)
+	_indicator.menu = _popup.get_path()
 
 
 func _on_always_on_top_changed(enabled: bool) -> void:

@@ -51,7 +51,7 @@ func test_warm_lamp_glow_shader_loads_and_exposes_power_save_uniforms() -> void:
 	assert_ne(shader.code.strip_edges(), "")
 
 	var uniforms := _uniform_names(shader)
-	for expected_name in ["glow_color", "glow_intensity", "sway_speed", "sway_amplitude", "pulse_amplitude", "power_save"]:
+	for expected_name in ["glow_color", "glow_intensity", "sway_speed", "sway_amplitude", "pulse_amplitude", "bay_uv_rect", "sill_uv_rect", "power_save"]:
 		assert_has(uniforms, expected_name, "warm_lamp_glow.gdshader must declare uniform " + expected_name)
 
 	var mat := ShaderMaterial.new()
@@ -61,9 +61,26 @@ func test_warm_lamp_glow_shader_loads_and_exposes_power_save_uniforms() -> void:
 	mat.set_shader_parameter("sway_speed", 1.4)
 	mat.set_shader_parameter("sway_amplitude", 0.025)
 	mat.set_shader_parameter("pulse_amplitude", 0.08)
+	mat.set_shader_parameter("bay_uv_rect", Vector4(0.08, 0.08, 0.84, 0.64))
+	mat.set_shader_parameter("sill_uv_rect", Vector4(0.02, 0.70, 0.96, 0.30))
 	mat.set_shader_parameter("power_save", true)
 	assert_almost_eq(float(mat.get_shader_parameter("glow_intensity")), 1.1, 0.001)
+	var bay_rect: Variant = mat.get_shader_parameter("bay_uv_rect")
+	assert_true(bay_rect is Vector4, "bay_uv_rect on warm_lamp_glow should round-trip as Vector4")
+	var bay_v4: Vector4 = bay_rect as Vector4
+	assert_almost_eq(bay_v4.x, 0.08, 0.001)
+	assert_almost_eq(bay_v4.z, 0.84, 0.001)
+	var sill_rect: Variant = mat.get_shader_parameter("sill_uv_rect")
+	assert_true(sill_rect is Vector4, "sill_uv_rect on warm_lamp_glow should round-trip as Vector4")
+	var sill_v4: Vector4 = sill_rect as Vector4
+	assert_almost_eq(sill_v4.y, 0.70, 0.001)
+	assert_almost_eq(sill_v4.w, 0.30, 0.001)
 	assert_true(bool(mat.get_shader_parameter("power_save")))
 
 	assert_true(shader.code.contains("render_mode blend_add;"))
+	assert_true(shader.code.contains("bay_uv_rect"))
+	assert_true(shader.code.contains("sill_uv_rect"))
+	assert_true(shader.code.contains("inside_bay"))
+	assert_true(shader.code.contains("inside_sill"))
+	assert_true(shader.code.contains("vec4(0.0)"))
 	assert_true(shader.code.contains("if (power_save)"))

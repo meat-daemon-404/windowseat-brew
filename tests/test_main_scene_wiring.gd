@@ -1,5 +1,31 @@
 extends GutTest
 
+var _tmp_dir: String = ""
+var _saved_locale: String = ""
+
+
+func before_each() -> void:
+	_saved_locale = TranslationServer.get_locale()
+	_tmp_dir = "user://gut_main_wiring_%d" % Time.get_ticks_usec()
+	DirAccess.make_dir_recursive_absolute(_tmp_dir)
+
+
+func after_each() -> void:
+	if not _saved_locale.is_empty():
+		TranslationServer.set_locale(_saved_locale)
+	if not _tmp_dir.is_empty():
+		var dir := DirAccess.open(_tmp_dir)
+		if dir != null:
+			dir.list_dir_begin()
+			var fname := dir.get_next()
+			while fname != "":
+				if not dir.current_is_dir():
+					dir.remove(fname)
+				fname = dir.get_next()
+			dir.list_dir_end()
+		DirAccess.remove_absolute(_tmp_dir)
+	_tmp_dir = ""
+
 
 func test_main_scene_has_spec_six_layer_render_order_and_wires_shaders() -> void:
 	var packed := load("res://scenes/main.tscn") as PackedScene
@@ -84,6 +110,8 @@ func test_rain_glass_bay_uv_rect_updates_on_window_mode_switch() -> void:
 	assert_not_null(glow_rect)
 	var rain_mat := rain_rect.material as ShaderMaterial
 	assert_not_null(rain_mat)
+	var glow_mat := glow_rect.material as ShaderMaterial
+	assert_not_null(glow_mat)
 
 	wm.set_mode(WindowLayoutMath.WindowMode.FULL_WINDOW)
 	var full_uv := rain_mat.get_shader_parameter("bay_uv_rect") as Vector4
@@ -91,6 +119,16 @@ func test_rain_glass_bay_uv_rect_updates_on_window_mode_switch() -> void:
 	assert_almost_eq(full_uv.y, 0.08, 0.001)
 	assert_almost_eq(full_uv.z, 0.84, 0.001)
 	assert_almost_eq(full_uv.w, 0.64, 0.001)
+	var full_glow_bay := glow_mat.get_shader_parameter("bay_uv_rect") as Vector4
+	assert_almost_eq(full_glow_bay.x, 0.08, 0.001)
+	assert_almost_eq(full_glow_bay.y, 0.08, 0.001)
+	assert_almost_eq(full_glow_bay.z, 0.84, 0.001)
+	assert_almost_eq(full_glow_bay.w, 0.64, 0.001)
+	var full_glow_sill := glow_mat.get_shader_parameter("sill_uv_rect") as Vector4
+	assert_almost_eq(full_glow_sill.x, 0.02, 0.001)
+	assert_almost_eq(full_glow_sill.y, 0.70, 0.001)
+	assert_almost_eq(full_glow_sill.z, 0.96, 0.001)
+	assert_almost_eq(full_glow_sill.w, 0.30, 0.001)
 	assert_true(rain_rect.visible)
 	assert_true(glow_rect.visible)
 
@@ -100,6 +138,16 @@ func test_rain_glass_bay_uv_rect_updates_on_window_mode_switch() -> void:
 	assert_almost_eq(bar_uv.y, 0.16, 0.001)
 	assert_almost_eq(bar_uv.z, 0.64, 0.001)
 	assert_almost_eq(bar_uv.w, 0.64, 0.001)
+	var bar_glow_bay := glow_mat.get_shader_parameter("bay_uv_rect") as Vector4
+	assert_almost_eq(bar_glow_bay.x, 0.18, 0.001)
+	assert_almost_eq(bar_glow_bay.y, 0.16, 0.001)
+	assert_almost_eq(bar_glow_bay.z, 0.64, 0.001)
+	assert_almost_eq(bar_glow_bay.w, 0.64, 0.001)
+	var bar_glow_sill := glow_mat.get_shader_parameter("sill_uv_rect") as Vector4
+	assert_almost_eq(bar_glow_sill.x, 0.02, 0.001)
+	assert_almost_eq(bar_glow_sill.y, 0.78, 0.001)
+	assert_almost_eq(bar_glow_sill.z, 0.96, 0.001)
+	assert_almost_eq(bar_glow_sill.w, 0.22, 0.001)
 	assert_true(rain_rect.visible)
 	assert_true(glow_rect.visible)
 
@@ -163,3 +211,111 @@ func test_window_manager_hud_visible_resyncs_after_full_window_mouse_exit() -> v
 	wm.set_mode(WindowLayoutMath.WindowMode.COMPANION_BAR)
 	assert_false(wm.hud_visible, "Returning to COMPANION_BAR after mouse exit in FULL_WINDOW must reset hud_visible = false")
 	assert_false(top_bar.visible, "Returning to COMPANION_BAR after mouse exit in FULL_WINDOW must hide TopBar")
+
+
+func test_edge_cat_hover_keeps_topbar_hidden_and_left_click_restores_companion_bar() -> void:
+	var packed := load("res://scenes/main.tscn") as PackedScene
+	assert_not_null(packed)
+	if packed == null:
+		return
+
+	var root := packed.instantiate()
+	root.save_file_path = _tmp_dir.path_join("save.json")
+	add_child_autofree(root)
+
+	var wm := root.get_node_or_null("WindowManager") as WindowManager
+	var top_bar := root.get_node_or_null("UI/FloatingHUD/TopBar") as Control
+	assert_not_null(wm)
+	assert_not_null(top_bar)
+
+	wm.set_mode(WindowLayoutMath.WindowMode.EDGE_CAT)
+	root.notification(Node.NOTIFICATION_WM_MOUSE_ENTER)
+	assert_false(wm.hud_visible, "Hovering in EDGE_CAT must keep WindowManager.hud_visible = false")
+	assert_false(top_bar.visible, "Hovering in EDGE_CAT must keep TopBar hidden")
+
+	root.notification(Node.NOTIFICATION_WM_MOUSE_EXIT)
+	assert_false(wm.hud_visible)
+	assert_false(top_bar.visible)
+
+	# Non-left mouse click should NOT restore COMPANION_BAR
+	var right_click := InputEventMouseButton.new()
+	right_click.button_index = MOUSE_BUTTON_RIGHT
+	right_click.pressed = true
+	root._gui_input(right_click)
+	assert_eq(wm.current_mode, WindowLayoutMath.WindowMode.EDGE_CAT)
+
+	# Left mouse button press in EDGE_CAT restores COMPANION_BAR
+	var left_click := InputEventMouseButton.new()
+	left_click.button_index = MOUSE_BUTTON_LEFT
+	left_click.pressed = true
+	root._gui_input(left_click)
+	assert_eq(wm.current_mode, WindowLayoutMath.WindowMode.COMPANION_BAR, "Left-click in EDGE_CAT must restore COMPANION_BAR")
+	assert_true(root.get_viewport().is_input_handled(), "Left-click restore must accept the input event")
+
+
+func test_startup_save_recovery_toast_uses_saved_locale_before_translating() -> void:
+	var packed := load("res://scenes/main.tscn") as PackedScene
+	assert_not_null(packed)
+	if packed == null:
+		return
+
+	var save_path := _tmp_dir.path_join("save.json")
+	var bak_state := SaveSchema.create_default()
+	bak_state["window_prefs"]["locale"] = "en"
+	bak_state["window_prefs"]["power_save"] = true
+	bak_state["window_prefs"]["fps_cap_mode"] = "60"
+	var bak_file := FileAccess.open(save_path + ".bak", FileAccess.WRITE)
+	bak_file.store_string(JSON.stringify(bak_state, "\t"))
+	bak_file.close()
+
+	# Corrupt primary save so SaveManager emits save_recovered_from_backup during load_save()
+	var primary_file := FileAccess.open(save_path, FileAccess.WRITE)
+	primary_file.store_string("{ invalid json")
+	primary_file.close()
+
+	# Set a different locale prior to instantiation to prove saved locale ("en") is applied before tr()
+	TranslationServer.set_locale("ja")
+
+	var root := packed.instantiate()
+	root.save_file_path = save_path
+	add_child_autofree(root)
+
+	assert_eq(TranslationServer.get_locale(), "en", "Saved locale from backup must be applied")
+	var toast := root.get_node_or_null("UI/FloatingHUD/ToastLabel") as Label
+	assert_not_null(toast)
+	assert_true(toast.visible, "Recovery toast must be shown on startup")
+	assert_eq(toast.text, "Primary save was corrupted and restored from backup.")
+
+	# Also confirm _ready() initialization order preserved saved power_save & fps_cap_mode
+	assert_true(root._fps_governor.power_save)
+	assert_eq(root._fps_governor.fps_cap_mode, "60")
+	assert_true(root._save_manager.data["window_prefs"]["power_save"])
+	assert_eq(root._save_manager.data["window_prefs"]["fps_cap_mode"], "60")
+
+
+func test_mode_and_always_on_top_immediately_sync_to_save_manager_window_prefs() -> void:
+	var packed := load("res://scenes/main.tscn") as PackedScene
+	assert_not_null(packed)
+	if packed == null:
+		return
+
+	var root := packed.instantiate()
+	root.save_file_path = _tmp_dir.path_join("save.json")
+	add_child_autofree(root)
+
+	var wm := root.get_node_or_null("WindowManager") as WindowManager
+	var sm := root.get_node_or_null("SaveManager") as SaveManager
+	assert_not_null(wm)
+	assert_not_null(sm)
+
+	wm.set_mode(WindowLayoutMath.WindowMode.FULL_WINDOW)
+	assert_eq(sm.data["window_prefs"]["mode"], "full_window")
+
+	wm.set_mode(WindowLayoutMath.WindowMode.EDGE_CAT)
+	assert_eq(sm.data["window_prefs"]["mode"], "edge_cat")
+
+	wm.set_always_on_top(false)
+	assert_false(sm.data["window_prefs"]["always_on_top"])
+
+	root.set_power_save_enabled(true)
+	assert_true(sm.data["window_prefs"]["power_save"])

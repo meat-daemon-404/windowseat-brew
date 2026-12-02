@@ -100,3 +100,29 @@ func test_passthrough_polygons_valid_for_all_three_modes() -> void:
 
 	var cat_poly := PassthroughGeometry.build_polygon(WindowLayoutMath.WindowMode.EDGE_CAT, Vector2i(160, 120), false)
 	assert_true(PassthroughGeometry.is_valid_polygon(cat_poly, Vector2i(160, 120), false))
+
+
+func test_companion_bar_hud_passthrough_top_bay_stays_above_topbar_on_1080p_and_4k() -> void:
+	# 1080p @ 100% DPI (96 dpi): companion bar ~ 1498x206, TopBar offset_top = 8.0 physical px
+	var rect_1080 := WindowLayoutMath.compute_target_rect(
+		WindowLayoutMath.WindowMode.COMPANION_BAR,
+		Rect2i(0, 0, 1920, 1032),
+		96
+	)
+	var poly_1080 := PassthroughGeometry.build_polygon(WindowLayoutMath.WindowMode.COMPANION_BAR, rect_1080.size, true)
+	assert_true(PassthroughGeometry.is_valid_polygon(poly_1080, rect_1080.size, false))
+	assert_lte(poly_1080[3].y, 4.0, "1080p HUD top_bay_y must stay <= 4.0 px")
+	assert_lte(poly_1080[4].y, 4.0, "1080p HUD top_bay_y right vertex must stay <= 4.0 px")
+	assert_lt(poly_1080[3].y, 8.0 * WindowLayoutMath.compute_dpi_scale(96), "TopBar offset_top=8 must sit inside clickable bay")
+
+	# 4K @ 200% DPI (192 dpi): companion bar ~ 2995x418, TopBar offset_top = 8.0 * 2.0 = 16.0 physical px
+	var rect_4k := WindowLayoutMath.compute_target_rect(
+		WindowLayoutMath.WindowMode.COMPANION_BAR,
+		Rect2i(0, 0, 3840, 2088),
+		192
+	)
+	var poly_4k := PassthroughGeometry.build_polygon(WindowLayoutMath.WindowMode.COMPANION_BAR, rect_4k.size, true)
+	assert_true(PassthroughGeometry.is_valid_polygon(poly_4k, rect_4k.size, false))
+	assert_lte(poly_4k[3].y, 4.0, "4K HUD top_bay_y must stay <= 4.0 px")
+	assert_lte(poly_4k[4].y, 4.0, "4K HUD top_bay_y right vertex must stay <= 4.0 px")
+	assert_lt(poly_4k[3].y, 8.0 * WindowLayoutMath.compute_dpi_scale(192), "4K TopBar offset_top must sit inside clickable bay")

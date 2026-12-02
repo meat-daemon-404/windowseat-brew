@@ -29,7 +29,7 @@ static func build_polygon(
 		]), window_size)
 
 	# COMPANION_BAR: cafe sill + arched window bay; top corners remain transparent & click-through
-	var top_bay_y := h * (0.04 if hud_visible else 0.18)
+	var top_bay_y := minf(h * 0.01, 4.0) if hud_visible else h * 0.18
 	var sill_y := h * 0.42
 	return _clamp_polygon(PackedVector2Array([
 		Vector2(w * 0.02, h),

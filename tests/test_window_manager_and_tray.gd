@@ -81,3 +81,42 @@ func test_reset_to_safe_position_clamps_full_width_and_exports_preferences() -> 
 	assert_almost_eq(float(exported["width_ratio"]), 1.0, 0.001)
 	assert_almost_eq(float(exported["height_ratio"]), 0.20, 0.001)
 	assert_eq(exported["always_on_top"], false)
+
+
+func test_window_manager_selects_content_scale_mode_and_factor_per_window_mode() -> void:
+	var wm := WindowManager.new()
+	wm.headless_safe_mode = true
+	add_child_autofree(wm)
+
+	wm.set_mode(WindowLayoutMath.WindowMode.COMPANION_BAR)
+	assert_eq(wm.last_content_scale_mode, Window.CONTENT_SCALE_MODE_DISABLED)
+	assert_almost_eq(wm.last_content_scale_factor, 1.0, 0.001)
+
+	# 200% DPI (192) in COMPANION_BAR -> DISABLED + 2.0 scale factor
+	wm._apply_content_scale(192)
+	assert_eq(wm.last_content_scale_mode, Window.CONTENT_SCALE_MODE_DISABLED)
+	assert_almost_eq(wm.last_content_scale_factor, 2.0, 0.001)
+
+	# 150% DPI (144) in EDGE_CAT -> DISABLED + 1.5 scale factor
+	wm.set_mode(WindowLayoutMath.WindowMode.EDGE_CAT)
+	wm._apply_content_scale(144)
+	assert_eq(wm.last_content_scale_mode, Window.CONTENT_SCALE_MODE_DISABLED)
+	assert_almost_eq(wm.last_content_scale_factor, 1.5, 0.001)
+
+	# FULL_WINDOW -> CANVAS_ITEMS + 1.0 factor regardless of DPI
+	wm.set_mode(WindowLayoutMath.WindowMode.FULL_WINDOW)
+	wm._apply_content_scale(192)
+	assert_eq(wm.last_content_scale_mode, Window.CONTENT_SCALE_MODE_CANVAS_ITEMS)
+	assert_almost_eq(wm.last_content_scale_factor, 1.0, 0.001)
+
+
+func test_tray_bridge_outside_tree_guard_does_not_error() -> void:
+	var wm := WindowManager.new()
+	wm.headless_safe_mode = true
+	add_child_autofree(wm)
+
+	var tray := TrayBridge.new()
+	# Intentionally NOT added to tree before bind()
+	tray.bind(wm, Callable())
+	assert_null(tray._indicator, "StatusIndicator must not be created while TrayBridge is outside tree")
+	tray.free()
