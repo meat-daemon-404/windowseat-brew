@@ -319,3 +319,33 @@ func test_mode_and_always_on_top_immediately_sync_to_save_manager_window_prefs()
 
 	root.set_power_save_enabled(true)
 	assert_true(sm.data["window_prefs"]["power_save"])
+
+
+func test_mouse_notification_before_ready_is_applied_after_startup() -> void:
+	var scene := load("res://scenes/main.tscn") as PackedScene
+	var main := scene.instantiate() as MainController
+	main.save_file_path = _tmp_dir.path_join("save.json")
+	main.notification(NOTIFICATION_WM_MOUSE_ENTER)
+	add_child_autofree(main)
+	assert_true(main.get_node("UI/FloatingHUD/TopBar").visible)
+	main.notification(NOTIFICATION_WM_MOUSE_EXIT)
+	assert_false(main.get_node("UI/FloatingHUD/TopBar").visible)
+
+
+func test_rain_slider_and_shader_restore_saved_intensity() -> void:
+	var scene := load("res://scenes/main.tscn") as PackedScene
+	var main := scene.instantiate() as MainController
+	main.save_file_path = _tmp_dir.path_join("save.json")
+	add_child_autofree(main)
+	var slider := main.get_node("UI/FloatingHUD/TopBar/RainSlider") as HSlider
+	assert_almost_eq(slider.value, 0.75, 0.001)
+	slider.value = 0.20
+	assert_true(main._save_manager.save_atomic())
+
+	var restored := scene.instantiate() as MainController
+	restored.save_file_path = main.save_file_path
+	add_child_autofree(restored)
+	var restored_slider := restored.get_node("UI/FloatingHUD/TopBar/RainSlider") as HSlider
+	var mat := restored.get_node("GlassFX/RainGlassRect").material as ShaderMaterial
+	assert_almost_eq(restored_slider.value, 0.20, 0.001)
+	assert_almost_eq(float(mat.get_shader_parameter("rain_intensity")), 0.20, 0.001)

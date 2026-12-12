@@ -42,6 +42,7 @@ static func create_default() -> Dictionary:
 			"height_ratio": 0.20,
 			"always_on_top": true,
 			"power_save": false,
+			"rain_intensity": 0.75,
 			"fps_cap_mode": "auto",
 			"locale": "zh_CN",
 			"cat_window_hop": true,
@@ -191,6 +192,8 @@ static func sanitize(raw: Dictionary, registry: ContentRegistry = null) -> Dicti
 		result["window_prefs"]["height_ratio"] = clampf(_as_float(wp.get("height_ratio", 0.20), 0.20), 0.16, 0.22)
 		result["window_prefs"]["always_on_top"] = _as_bool(wp.get("always_on_top", true), true)
 		result["window_prefs"]["power_save"] = _as_bool(wp.get("power_save", false), false)
+		var rain := _as_float(wp.get("rain_intensity"), result["window_prefs"]["rain_intensity"])
+		result["window_prefs"]["rain_intensity"] = clampf(rain, 0.0, 1.0)
 		var fps_mode := _as_string(wp.get("fps_cap_mode", "auto"), "auto")
 		if VALID_FPS_MODES.has(fps_mode):
 			result["window_prefs"]["fps_cap_mode"] = fps_mode
