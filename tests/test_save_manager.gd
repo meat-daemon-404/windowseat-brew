@@ -237,3 +237,54 @@ func test_sanitize_handles_explicit_null_and_wrong_typed_json_values() -> void:
 	assert_eq(clean_noreg["unlocked_ids"], ["old_town"])
 	assert_eq(clean_noreg["achievements_pending"], ["first_cup"])
 
+
+func _write_json_file(path: String, text: String) -> void:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string(text)
+	file.close()
+
+
+func test_metadata_only_primary_cannot_displace_a_valid_backup() -> void:
+	var path := _tmp_dir.path_join("save.json")
+	var mgr: SaveManager = add_child_autofree(SaveManager.new())
+	mgr.configure(path, _registry)
+	watch_signals(mgr)
+
+	var previous := '{"warmth": 410, "window_prefs": {"locale": "en"}}'
+	_write_json_file(path, '{"version": 1}')
+	_write_json_file(path + ".bak", previous)
+
+	var recovered := mgr.load_save()
+	assert_signal_emitted(mgr, "save_recovered_from_backup")
+	assert_eq(recovered["warmth"], 410)
+	assert_eq(recovered["window_prefs"]["locale"], "en")
+	assert_true(mgr.save_atomic())
+	assert_eq(FileAccess.get_file_as_string(path + ".bak"), previous)
+	assert_eq(mgr.load_save()["warmth"], 410)
+
+
+func test_unrelated_json_is_not_a_recovery_source() -> void:
+	var path := _tmp_dir.path_join("save.json")
+	var mgr: SaveManager = add_child_autofree(SaveManager.new())
+	mgr.configure(path, _registry)
+	watch_signals(mgr)
+	_write_json_file(path + ".bak", '{"other": 17}')
+
+	assert_eq(mgr.load_save()["warmth"], 0)
+	assert_signal_emitted(mgr, "save_reset_to_default")
+	assert_signal_not_emitted(mgr, "save_recovered_from_backup")
+
+
+func test_partial_unversioned_save_still_takes_precedence_and_rotates() -> void:
+	var path := _tmp_dir.path_join("save.json")
+	var mgr: SaveManager = add_child_autofree(SaveManager.new())
+	mgr.configure(path, _registry)
+	var partial := '{"window_prefs": {"rain_intensity": 0.2}, "other": 17}'
+	_write_json_file(path, partial)
+	_write_json_file(path + ".bak", '{"warmth": 410}')
+
+	var state := mgr.load_save()
+	assert_almost_eq(state["window_prefs"]["rain_intensity"], 0.2, 0.001)
+	assert_eq(state["warmth"], 0)
+	assert_true(mgr.save_atomic())
+	assert_eq(FileAccess.get_file_as_string(path + ".bak"), partial)
