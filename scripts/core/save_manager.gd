@@ -129,6 +129,11 @@ func _try_read_json(path: String) -> Dictionary:
 	var parser := JSON.new()
 	if parser.parse(text) != OK:
 		return {}
-	if parser.data is Dictionary:
-		return parser.data
+	if not (parser.data is Dictionary):
+		return {}
+	# Partial, unversioned saves are valid, but metadata alone must not
+	# take precedence over a backup or replace it during the next save.
+	for key in SaveSchema.create_default():
+		if key != "version" and parser.data.has(key):
+			return parser.data
 	return {}
