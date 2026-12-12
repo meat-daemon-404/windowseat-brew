@@ -168,9 +168,12 @@ func set_power_save_enabled(enabled: bool) -> void:
 
 
 func set_rain_intensity(value: float) -> void:
+	var intensity := clampf(value, 0.0, 1.0)
 	var mat := _rain_rect.material as ShaderMaterial
 	if mat != null:
-		mat.set_shader_parameter("rain_intensity", clampf(value, 0.0, 1.0))
+		mat.set_shader_parameter("rain_intensity", intensity)
+	if _save_manager != null:
+		_save_manager.data["window_prefs"]["rain_intensity"] = intensity
 
 
 func _apply_power_save_to_shaders(enabled: bool) -> void:
@@ -213,6 +216,10 @@ func _on_always_on_top_changed(_enabled: bool) -> void:
 
 
 func _sync_hud_visibility() -> void:
+	# Window notifications may arrive before the @onready HUD binding.
+	# apply_preferences() will resync using the latest mouse state.
+	if not is_instance_valid(_hud_root):
+		return
 	var show_hud := false
 	if _window_manager != null:
 		var mode := _window_manager.current_mode
@@ -242,6 +249,9 @@ func _wire_hud() -> void:
 		ps_btn.set_pressed_no_signal(_fps_governor.power_save)
 		ps_btn.toggled.connect(set_power_save_enabled)
 	if rain_slider != null:
+		rain_slider.tooltip_text = tr("HUD_RAIN_LABEL")
+		rain_slider.set_value_no_signal(_save_manager.data["window_prefs"]["rain_intensity"])
+		set_rain_intensity(rain_slider.value)
 		rain_slider.value_changed.connect(set_rain_intensity)
 
 
