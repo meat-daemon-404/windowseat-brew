@@ -19,10 +19,19 @@ var _fps_governor: FrameRateGovernor = null
 var _is_mouse_interacting: bool = false
 var _keyboard_hud: bool = false
 var _debug_visible: bool = false
+var _previous_auto_quit: bool = true
+var _quit_pending: bool = false
+var _save_failed_dialog: ConfirmationDialog = null
 var save_file_path: String = "user://save.json"
 
 
 func _ready() -> void:
+	# A failed final save must be able to veto the OS close request.
+	var tree := get_tree()
+	if get_parent() == tree.root:
+		_previous_auto_quit = tree.auto_accept_quit
+		tree.auto_accept_quit = false
+		tree.root.close_requested.connect(_flush_and_quit)
 	_ensure_translations_loaded()
 
 	_registry = ContentRegistry.create_m1_default()
@@ -108,6 +117,13 @@ func _ensure_translations_loaded() -> void:
 	for t in translations:
 		if not t.locale.is_empty():
 			TranslationServer.add_translation(t)
+
+
+func _exit_tree() -> void:
+	var tree := get_tree()
+	if tree.root.close_requested.is_connected(_flush_and_quit):
+		tree.root.close_requested.disconnect(_flush_and_quit)
+		tree.auto_accept_quit = _previous_auto_quit
 
 
 func _notification(what: int) -> void:
@@ -331,7 +347,40 @@ func _sync_window_prefs_to_save() -> void:
 
 
 func _flush_and_quit() -> void:
+	# A window close may arrive as both a signal and a notification.
+	if _quit_pending or (_save_failed_dialog != null and _save_failed_dialog.visible):
+		return
+	_quit_pending = true
 	if _save_manager != null and _window_manager != null:
 		_sync_window_prefs_to_save()
-		_save_manager.save_atomic(_save_manager.data)
+		if not _save_manager.save_atomic(_save_manager.data):
+			# A close notification can arrive while the scene tree is locked.
+			_offer_save_retry.call_deferred()
+			return
 	get_tree().quit()
+
+
+func _offer_save_retry() -> void:
+	_quit_pending = false
+	if not is_inside_tree():
+		return
+	if _save_failed_dialog == null:
+		var dialog := ConfirmationDialog.new()
+		dialog.name = "SaveFailedDialog"
+		# The 160x120 edge-cat window cannot contain this prompt.
+		dialog.force_native = DisplayServer.has_feature(DisplayServer.FEATURE_SUBWINDOWS)
+		dialog.title = tr("Save failed")
+		dialog.dialog_text = tr("Your latest changes could not be saved. Try again before quitting.")
+		dialog.ok_button_text = tr("Retry save")
+		dialog.cancel_button_text = tr("Keep playing")
+		dialog.add_button(tr("Quit without saving"), true, "discard")
+		dialog.confirmed.connect(_flush_and_quit, CONNECT_DEFERRED)
+		dialog.custom_action.connect(func(action: StringName) -> void:
+			if action == &"discard":
+				_quit_pending = true
+				get_tree().quit()
+		)
+		add_child(dialog)
+		_save_failed_dialog = dialog
+	_save_failed_dialog.popup_centered()
+	_save_failed_dialog.get_ok_button().grab_focus()

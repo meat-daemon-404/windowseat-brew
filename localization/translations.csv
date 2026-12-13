@@ -14,3 +14,8 @@ HUD_RAIN_LABEL,雨势,Rain,雨量
 TOAST_LOW_FPS_POWER_SAVE,检测到帧率偏低，建议开启「省电模式」以保持办公流畅。,Low FPS detected. Consider enabling Power Save mode.,フレームレートが低下しています。省電力モードをおすすめします。
 TOAST_SAVE_RECOVERED,主存档异常，已自动从备份恢复窗台布局。,Primary save was corrupted and restored from backup.,セーブデータをバックアップから自動復元しました。
 TOAST_SAVE_RESET,存档文件无法读取，已为您准备全新的默认窗台。,Save data could not be read; initialized a fresh windowseat.,セーブを読み込めなかったため初期状態を作成しました。
+Save failed,存档失败,Save failed,セーブできませんでした
+Your latest changes could not be saved. Try again before quitting.,最新进度尚未保存。请在退出前重试。,Your latest changes could not be saved. Try again before quitting.,最新の進行状況を保存できませんでした。終了する前にもう一度お試しください。
+Retry save,重试保存,Retry save,もう一度保存
+Keep playing,继续游戏,Keep playing,ゲームを続ける
+Quit without saving,不保存并退出,Quit without saving,保存せずに終了
