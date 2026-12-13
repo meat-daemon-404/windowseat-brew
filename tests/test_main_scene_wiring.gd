@@ -349,3 +349,62 @@ func test_rain_slider_and_shader_restore_saved_intensity() -> void:
 	var mat := restored.get_node("GlassFX/RainGlassRect").material as ShaderMaterial
 	assert_almost_eq(restored_slider.value, 0.20, 0.001)
 	assert_almost_eq(float(mat.get_shader_parameter("rain_intensity")), 0.20, 0.001)
+
+
+func _press_hud_key(code: Key, shift := false) -> void:
+	var event := InputEventKey.new()
+	event.keycode = code
+	event.shift_pressed = shift
+	event.pressed = true
+	get_viewport().push_input(event, true)
+	event.pressed = false
+	get_viewport().push_input(event, true)
+
+
+func test_keyboard_focus_opens_companion_controls_and_releases_on_cancel_or_blur() -> void:
+	var scene := load("res://scenes/main.tscn") as PackedScene
+	var main := scene.instantiate() as MainController
+	main.save_file_path = _tmp_dir.path_join("save.json")
+	add_child_autofree(main)
+	main.notification(NOTIFICATION_WM_MOUSE_EXIT)
+	var bar := main.get_node("UI/FloatingHUD/TopBar") as Control
+	var wm := main.get_node("WindowManager") as WindowManager
+	assert_false(bar.visible)
+	_press_hud_key(KEY_TAB)
+	assert_true(bar.visible and wm.hud_visible)
+	assert_true(bar.get_node("BtnBar").has_focus())
+	_press_hud_key(KEY_TAB)
+	assert_true(bar.get_node("BtnFull").has_focus())
+	_press_hud_key(KEY_ESCAPE)
+	assert_false(bar.visible or wm.hud_visible)
+	assert_null(get_viewport().gui_get_focus_owner())
+
+	_press_hud_key(KEY_TAB, true)
+	assert_true(bar.get_node("RainSlider").has_focus())
+	main.notification(NOTIFICATION_WM_WINDOW_FOCUS_OUT)
+	assert_false(bar.visible or wm.hud_visible)
+	assert_null(get_viewport().gui_get_focus_owner())
+
+
+func test_keyboard_navigation_respects_window_modes_and_returns_from_edge_cat() -> void:
+	var scene := load("res://scenes/main.tscn") as PackedScene
+	var main := scene.instantiate() as MainController
+	main.save_file_path = _tmp_dir.path_join("save.json")
+	add_child_autofree(main)
+	main.notification(NOTIFICATION_WM_MOUSE_EXIT)
+	var bar := main.get_node("UI/FloatingHUD/TopBar") as Control
+	var wm := main.get_node("WindowManager") as WindowManager
+	wm.set_mode(WindowLayoutMath.WindowMode.FULL_WINDOW)
+	_press_hud_key(KEY_TAB, true)
+	assert_true(bar.get_node("RainSlider").has_focus())
+	_press_hud_key(KEY_ESCAPE)
+	assert_true(bar.visible and wm.hud_visible)
+
+	wm.set_mode(WindowLayoutMath.WindowMode.EDGE_CAT)
+	_press_hud_key(KEY_TAB)
+	assert_eq(wm.current_mode, WindowLayoutMath.WindowMode.EDGE_CAT)
+	assert_false(bar.visible or wm.hud_visible)
+	_press_hud_key(KEY_ENTER)
+	assert_eq(wm.current_mode, WindowLayoutMath.WindowMode.COMPANION_BAR)
+	assert_true(bar.get_node("BtnBar").has_focus())
+	assert_eq(main._save_manager.data["window_prefs"]["mode"], "companion_bar")

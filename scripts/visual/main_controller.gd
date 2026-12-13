@@ -17,6 +17,7 @@ var _tray_bridge: TrayBridge = null
 var _fps_governor: FrameRateGovernor = null
 
 var _is_mouse_interacting: bool = false
+var _keyboard_hud: bool = false
 var _debug_visible: bool = false
 var save_file_path: String = "user://save.json"
 
@@ -115,6 +116,8 @@ func _notification(what: int) -> void:
 	elif what == NOTIFICATION_WM_MOUSE_ENTER:
 		_is_mouse_interacting = true
 		_sync_hud_visibility()
+	elif what == NOTIFICATION_WM_WINDOW_FOCUS_OUT and _keyboard_hud:
+		_end_keyboard_hud()
 	elif what == NOTIFICATION_WM_MOUSE_EXIT:
 		_is_mouse_interacting = false
 		_sync_hud_visibility()
@@ -134,6 +137,43 @@ func _unhandled_input(event: InputEvent) -> void:
 			var dbg := _hud_root.get_node_or_null("DebugBadge") as Control
 			if dbg != null:
 				dbg.visible = _debug_visible
+		elif _window_manager != null:
+			_handle_hud_key(event)
+
+
+func _handle_hud_key(event: InputEventKey) -> void:
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus != null and not _hud_root.is_ancestor_of(focus):
+		return
+	if _keyboard_hud and event.is_action_pressed("ui_cancel", false, true):
+		_end_keyboard_hud()
+		get_viewport().set_input_as_handled()
+		return
+	if focus != null:
+		return
+
+	# Tab needs an initial focus owner; only Enter/Space should expand the cat.
+	var backward := event.is_action_pressed("ui_focus_prev", false, true)
+	if _window_manager.current_mode == WindowLayoutMath.WindowMode.EDGE_CAT:
+		if not event.is_action_pressed("ui_accept", false, true):
+			return
+		_window_manager.set_mode(WindowLayoutMath.WindowMode.COMPANION_BAR)
+	elif not backward and not event.is_action_pressed("ui_focus_next", false, true):
+		return
+
+	_keyboard_hud = true
+	_sync_hud_visibility()
+	var target := "TopBar/RainSlider" if backward else "TopBar/BtnBar"
+	(_hud_root.get_node(target) as Control).grab_focus()
+	get_viewport().set_input_as_handled()
+
+
+func _end_keyboard_hud() -> void:
+	_keyboard_hud = false
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus != null and _hud_root.is_ancestor_of(focus):
+		focus.release_focus()
+	_sync_hud_visibility()
 
 
 func _process(delta: float) -> void:
@@ -195,6 +235,8 @@ func _on_window_mode_changed(mode: WindowLayoutMath.WindowMode) -> void:
 	_interior_art.set_window_mode(mode)
 	_props_art.set_window_mode(mode)
 	var is_edge_cat := mode == WindowLayoutMath.WindowMode.EDGE_CAT
+	if is_edge_cat:
+		_keyboard_hud = false
 	_rain_rect.visible = not is_edge_cat
 	_lamp_glow_rect.visible = not is_edge_cat
 	var is_full := mode == WindowLayoutMath.WindowMode.FULL_WINDOW
@@ -223,7 +265,9 @@ func _sync_hud_visibility() -> void:
 	var show_hud := false
 	if _window_manager != null:
 		var mode := _window_manager.current_mode
-		show_hud = mode == WindowLayoutMath.WindowMode.FULL_WINDOW or (_is_mouse_interacting and mode != WindowLayoutMath.WindowMode.EDGE_CAT)
+		show_hud = mode == WindowLayoutMath.WindowMode.FULL_WINDOW
+		if mode == WindowLayoutMath.WindowMode.COMPANION_BAR:
+			show_hud = _is_mouse_interacting or _keyboard_hud
 		_window_manager.set_hud_visible(show_hud)
 	_set_hud_controls_visible(show_hud)
 
