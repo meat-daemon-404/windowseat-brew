@@ -73,9 +73,19 @@ func _ready() -> void:
 
 
 func _ensure_translations_loaded() -> void:
-	if not TranslationServer.get_loaded_locales().is_empty():
-		return
+	var loaded := TranslationServer.get_loaded_locales()
 	if not FileAccess.file_exists(TRANSLATIONS_CSV_PATH):
+		# Godot's CSV importer exports one .translation per locale, not the source CSV.
+		for locale in SaveSchema.VALID_LOCALES:
+			if loaded.has(locale):
+				continue
+			var path := "%s.%s.translation" % [TRANSLATIONS_CSV_PATH.get_basename(), locale]
+			if ResourceLoader.exists(path):
+				var imported := load(path) as Translation
+				if imported != null:
+					TranslationServer.add_translation(imported)
+		return
+	if not loaded.is_empty():
 		return
 	var file := FileAccess.open(TRANSLATIONS_CSV_PATH, FileAccess.READ)
 	if file == null:
